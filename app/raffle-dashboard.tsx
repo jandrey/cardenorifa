@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useEffect, useId, useMemo, useState, useTransition } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import type { Customer, Raffle, Ticket } from "@/db/schema";
 import { CreateRaffleForm, type DefaultPixOption, type TemplateOption } from "@/app/components/create-raffle-form";
 import { saveDefaultPix } from "@/app/settings-actions";
@@ -172,6 +172,9 @@ export function RaffleDashboard({
   const [drawNumber, setDrawNumber] = useState(initialRaffle.drawResult);
   const [toast, setToast] = useState<ToastState>(null);
   const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
+  const longPressTimer = useRef<number | null>(null);
+  const longPressStart = useRef<{ x: number; y: number } | null>(null);
+  const suppressTicketClick = useRef<{ number: number; until: number } | null>(null);
 
   const ticketMap = useMemo(() => new Map(tickets.map((ticket) => [ticket.number, ticket])), [tickets]);
   const numbers = useMemo(
@@ -244,6 +247,53 @@ export function RaffleDashboard({
     setBuyer(ticketMap.get(number)?.buyerName ?? "");
     setTicketCustomerId(ticketMap.get(number)?.customerId ?? "");
     setSheet("ticket");
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+    longPressStart.current = null;
+  };
+
+  const startLongPress = (number: number, x: number, y: number) => {
+    if (selectionMode) return;
+    cancelLongPress();
+    longPressStart.current = { x, y };
+    longPressTimer.current = window.setTimeout(() => {
+      suppressTicketClick.current = { number, until: Date.now() + 900 };
+      setSelectionMode(true);
+      setSelected((current) => new Set(current).add(number));
+      navigator.vibrate?.(20);
+      longPressTimer.current = null;
+      longPressStart.current = null;
+    }, 450);
+  };
+
+  const startTicketTouch = (number: number, touches: React.TouchList) => {
+    const touch = touches.item(0);
+    if (touch) startLongPress(number, touch.clientX, touch.clientY);
+  };
+
+  const moveTicketTouch = (touches: React.TouchList) => {
+    const touch = touches.item(0);
+    if (touch) moveLongPress(touch.clientX, touch.clientY);
+  };
+
+  const moveLongPress = (x: number, y: number) => {
+    const start = longPressStart.current;
+    if (start && Math.hypot(x - start.x, y - start.y) > 10) cancelLongPress();
+  };
+
+  const handleTicketClick = (number: number) => {
+    const suppressed = suppressTicketClick.current;
+    if (suppressed?.number === number && Date.now() <= suppressed.until) {
+      suppressTicketClick.current = null;
+      return;
+    }
+    suppressTicketClick.current = null;
+    openTicket(number);
   };
 
   const submitTicket = (status: "reserved" | "paid") => {
@@ -523,6 +573,8 @@ export function RaffleDashboard({
             </div>
           )}
 
+          {!selectionMode && <p className="long-press-hint">No celular, segure um n&uacute;mero para selecionar v&aacute;rios.</p>}
+
           {selectionMode && (
             <div className="selection-note"><b>{selected.size} selecionado(s)</b><span>Toque nos cartões para montar um grupo.</span></div>
           )}
@@ -534,7 +586,13 @@ export function RaffleDashboard({
               return (
                 <button
                   key={number}
-                  onClick={() => openTicket(number)}
+                  onClick={() => handleTicketClick(number)}
+                  onTouchStart={(event) => startTicketTouch(number, event.touches)}
+                  onTouchMove={(event) => moveTicketTouch(event.touches)}
+                  onTouchEnd={cancelLongPress}
+                  onTouchCancel={cancelLongPress}
+                  onContextMenu={(event) => event.preventDefault()}
+                  aria-pressed={selectionMode ? selected.has(number) : undefined}
                   className={`ticket ${ticket?.status ?? "free"} ${selected.has(number) ? "selected" : ""}`}
                 >
                   <span className="perforation" />
@@ -542,12 +600,12 @@ export function RaffleDashboard({
                   {raffle.showAnimal && <small>{animal.emoji} {animal.name}</small>}
                   <em>{ticket?.buyerName ?? "Livre"}</em>
                   {ticket?.status === "paid" && <i className="paid-stamp">Pago</i>}
-                  {selected.has(number) && <i className="checkmark"><Check /></i>}
+                  {selected.has(number) && <span className="checkmark" aria-hidden="true">&#10003;</span>}
                 </button>
               );
             })}
           </div>
-          {selectionMode && <div className="batch-spacer" aria-hidden="true" />}
+          {selectionMode && selected.size > 0 && <div className="batch-spacer" aria-hidden="true" />}
         </section>
       ) : (
         <section className="message-view">
@@ -663,7 +721,7 @@ export function RaffleDashboard({
         </section>
       )}
 
-      {selectionMode && (
+      {selectionMode && selected.size > 0 && (
         <div className="batch-bar">
           <div className="batch-inner">
             <div><b>{selected.size} selecionado(s)</b><button onClick={leaveSelection}>Cancelar</button></div>
