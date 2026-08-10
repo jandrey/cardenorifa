@@ -68,6 +68,8 @@ export const messageTemplates = pgTable(
 export const appSettings = pgTable("app_settings", {
   id: integer("id").primaryKey().default(1),
   defaultPix: text("default_pix").notNull().default(""),
+  defaultPixName: text("default_pix_name").notNull().default(""),
+  defaultPixBank: text("default_pix_bank").notNull().default(""),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -82,6 +84,8 @@ export const raffles = pgTable(
     drawDate: text("draw_date").notNull().default(""),
     extraction: text("extraction").notNull().default("1º prêmio da Loteria Federal"),
     pix: text("pix").notNull().default(""),
+    pixName: text("pix_name").notNull().default(""),
+    pixBank: text("pix_bank").notNull().default(""),
     note: text("note").notNull().default(""),
     showAnimal: boolean("show_animal").notNull().default(true),
     messageTemplateId: uuid("message_template_id").references(() => messageTemplates.id, { onDelete: "set null" }),

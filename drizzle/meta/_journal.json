@@ -43,6 +43,13 @@
       "when": 1786404000958,
       "tag": "0005_nebulous_star_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1786404235200,
+      "tag": "0006_handy_satana",
+      "breakpoints": true
     }
   ]
 }

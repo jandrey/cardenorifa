@@ -31,6 +31,8 @@ export default async function Home({ searchParams }: PageProps) {
         price: "5.00",
         size: 25,
         pix: settings.defaultPix,
+        pixName: settings.defaultPixName,
+        pixBank: settings.defaultPixBank,
         messageTemplateId: defaultTemplate?.id ?? null,
         messageTemplateComplete: defaultTemplate?.complete ?? "",
         messageTemplateAvailable: defaultTemplate?.available ?? "",
@@ -47,6 +49,12 @@ export default async function Home({ searchParams }: PageProps) {
     db.select().from(customers).orderBy(asc(customers.name)),
   ]);
 
+  const defaultPix = {
+    pix: settings.defaultPix,
+    pixName: settings.defaultPixName,
+    pixBank: settings.defaultPixBank,
+  };
+
   return (
     <RaffleDashboard
       key={selected.id}
@@ -59,7 +67,7 @@ export default async function Home({ searchParams }: PageProps) {
         name: template.name,
         isDefault: template.isDefault,
       }))}
-      defaultPix={settings.defaultPix}
+      defaultPix={defaultPix}
     />
   );
 }

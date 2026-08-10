@@ -42,7 +42,11 @@ export default async function RafflesPage() {
         name: template.name,
         isDefault: template.isDefault,
       }))}
-      defaultPix={settings.defaultPix}
+      defaultPix={{
+        pix: settings.defaultPix,
+        pixName: settings.defaultPixName,
+        pixBank: settings.defaultPixBank,
+      }}
     />
   );
 }

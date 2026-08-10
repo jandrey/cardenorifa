@@ -57,7 +57,9 @@ export const TEMPLATE_PLACEHOLDERS: Array<{ token: string; label: string; kinds?
   { token: "{{extracao}}", label: "Referência do sorteio" },
   { token: "{{extracao_bloco}}", label: "Linha da referência" },
   { token: "{{pix}}", label: "Chave Pix" },
-  { token: "{{pix_bloco}}", label: "Linha do Pix" },
+  { token: "{{pix_nome}}", label: "Nome do recebedor Pix" },
+  { token: "{{pix_banco}}", label: "Banco do Pix" },
+  { token: "{{pix_bloco}}", label: "Bloco completo do Pix" },
   { token: "{{recado}}", label: "Recado" },
   { token: "{{lista_numeros}}", label: "Lista completa da cartela", kinds: ["complete"] },
   { token: "{{numeros_livres}}", label: "Números ainda livres", kinds: ["available"] },
@@ -106,6 +108,17 @@ export function renderMessageTemplate(template: string, variables: Record<string
   return cleanupMessage(rendered);
 }
 
+export function formatPixBlock(input: { pix: string; pixName?: string; pixBank?: string }) {
+  const pix = input.pix.trim();
+  if (!pix) return "";
+  const lines = [`💠 PIX: *${pix}*`];
+  const name = input.pixName?.trim();
+  const bank = input.pixBank?.trim();
+  if (name) lines.push(`👤 Nome: *${name}*`);
+  if (bank) lines.push(`🏦 Banco: *${bank}*`);
+  return lines.join("\n");
+}
+
 export function buildMessageVariables(input: {
   title: string;
   prize: string;
@@ -115,6 +128,8 @@ export function buildMessageVariables(input: {
   drawDate: string;
   extraction: string;
   pix: string;
+  pixName?: string;
+  pixBank?: string;
   note: string;
   numberList: string;
   availableList: string;
@@ -128,6 +143,8 @@ export function buildMessageVariables(input: {
   winnerName?: string;
 }) {
   const prize = input.prize.trimEnd();
+  const pixName = input.pixName?.trim() ?? "";
+  const pixBank = input.pixBank?.trim() ?? "";
   return {
     titulo: input.title.toUpperCase(),
     premio: prize,
@@ -140,7 +157,9 @@ export function buildMessageVariables(input: {
     extracao: input.extraction,
     extracao_bloco: input.extraction ? `🏆 ${input.extraction}` : "",
     pix: input.pix,
-    pix_bloco: input.pix ? `💠 PIX: *${input.pix}*` : "",
+    pix_nome: pixName,
+    pix_banco: pixBank,
+    pix_bloco: formatPixBlock({ pix: input.pix, pixName, pixBank }),
     recado: input.note,
     lista_numeros: input.numberList,
     numeros_livres: input.availableList || "Cartela completa! 🔥",

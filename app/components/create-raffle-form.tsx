@@ -10,6 +10,12 @@ export type TemplateOption = {
   isDefault: boolean;
 };
 
+export type DefaultPixOption = {
+  pix: string;
+  pixName: string;
+  pixBank: string;
+};
+
 function maskDrawDate(value: string) {
   const digits = value.replace(/\D/g, "").slice(0, 12);
   const parts = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean);
@@ -23,17 +29,25 @@ export function CreateRaffleForm({
   pending,
   submitLabel = "Criar rifa",
   templates = [],
-  defaultPix = "",
+  defaultPix,
   onSubmit,
 }: {
   pending?: boolean;
   submitLabel?: string;
   templates?: TemplateOption[];
-  defaultPix?: string;
+  defaultPix?: DefaultPixOption | string;
   onSubmit: (data: CreateRaffleInput) => void;
 }) {
   const [size, setSize] = useState<25 | 100>(25);
   const defaultTemplateId = templates.find((item) => item.isDefault)?.id ?? templates[0]?.id ?? "";
+  const pixDefaults: DefaultPixOption =
+    typeof defaultPix === "string"
+      ? { pix: defaultPix, pixName: "", pixBank: "" }
+      : {
+          pix: defaultPix?.pix ?? "",
+          pixName: defaultPix?.pixName ?? "",
+          pixBank: defaultPix?.pixBank ?? "",
+        };
 
   return (
     <form
@@ -50,6 +64,8 @@ export function CreateRaffleForm({
           drawDate: String(form.get("drawDate") ?? ""),
           extraction: String(form.get("extraction") ?? "1º prêmio da Loteria Federal"),
           pix: String(form.get("pix") ?? ""),
+          pixName: String(form.get("pixName") ?? ""),
+          pixBank: String(form.get("pixBank") ?? ""),
           note: String(form.get("note") ?? ""),
           showAnimal: form.get("showAnimal") === "on",
           messageTemplateId: selectedTemplate || null,
@@ -93,18 +109,21 @@ export function CreateRaffleForm({
         </label>
         <label className="field full">
           <span>Chave Pix</span>
-          <input
-            name="pix"
-            defaultValue={defaultPix}
-            placeholder="CPF, e-mail ou chave aleatória"
-            maxLength={180}
-          />
-          {defaultPix ? (
-            <small className="field-hint">Pré-preenchida com a chave padrão da conta. Pode alterar só nesta rifa.</small>
-          ) : (
-            <small className="field-hint">Defina a chave padrão em Templates para não digitar de novo.</small>
-          )}
+          <input name="pix" defaultValue={pixDefaults.pix} placeholder="CPF, e-mail, telefone ou chave aleatória" maxLength={180} />
         </label>
+        <label className="field">
+          <span>Nome no Pix</span>
+          <input name="pixName" defaultValue={pixDefaults.pixName} placeholder="Opcional" maxLength={120} />
+        </label>
+        <label className="field">
+          <span>Banco</span>
+          <input name="pixBank" defaultValue={pixDefaults.pixBank} placeholder="Opcional" maxLength={120} />
+        </label>
+        {pixDefaults.pix ? (
+          <small className="field-hint full">Pré-preenchido com o Pix padrão da conta. Pode alterar só nesta rifa.</small>
+        ) : (
+          <small className="field-hint full">Defina o Pix padrão em Templates para não digitar de novo.</small>
+        )}
         <label className="field full">
           <span>Recado</span>
           <textarea name="note" rows={2} placeholder="Opcional" maxLength={2000} />

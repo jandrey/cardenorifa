@@ -20,6 +20,8 @@ const raffleInput = z.object({
   drawDate: z.string().trim().max(80),
   extraction: z.string().trim().max(160),
   pix: z.string().trim().max(180),
+  pixName: z.string().trim().max(120).default(""),
+  pixBank: z.string().trim().max(120).default(""),
   note: z.string().max(2000).transform((value) => value.replace(/\r\n/g, "\n").trimEnd()),
   showAnimal: z.boolean(),
 });
@@ -34,6 +36,8 @@ const createRaffleInput = z.object({
   drawDate: z.string().trim().max(80).default(""),
   extraction: z.string().trim().max(160).default("1º prêmio da Loteria Federal"),
   pix: z.string().trim().max(180).default(""),
+  pixName: z.string().trim().max(120).default(""),
+  pixBank: z.string().trim().max(120).default(""),
   note: z.string().max(2000).transform((value) => value.replace(/\r\n/g, "\n").trimEnd()).default(""),
   showAnimal: z.boolean().default(true),
   messageTemplateId: uuid.nullable().optional(),
@@ -58,18 +62,28 @@ async function resolveTemplateForCreate(templateId?: string | null) {
   };
 }
 
-async function resolveDefaultPix(pix: string) {
-  if (pix.trim()) return pix.trim();
+async function resolvePixDetails(input: { pix: string; pixName: string; pixBank: string }) {
+  if (input.pix.trim()) {
+    return {
+      pix: input.pix.trim(),
+      pixName: input.pixName.trim(),
+      pixBank: input.pixBank.trim(),
+    };
+  }
   const [settings] = await getDb().select().from(appSettings).where(eq(appSettings.id, 1)).limit(1);
-  return settings?.defaultPix?.trim() ?? "";
+  return {
+    pix: settings?.defaultPix?.trim() ?? "",
+    pixName: settings?.defaultPixName?.trim() ?? "",
+    pixBank: settings?.defaultPixBank?.trim() ?? "",
+  };
 }
 
 export async function createRaffle(input: CreateRaffleInput) {
   await requireAdmin();
   const data = createRaffleInput.parse(input);
-  const [template, pix] = await Promise.all([
+  const [template, pixDetails] = await Promise.all([
     resolveTemplateForCreate(data.messageTemplateId),
-    resolveDefaultPix(data.pix),
+    resolvePixDetails({ pix: data.pix, pixName: data.pixName, pixBank: data.pixBank }),
   ]);
   const [created] = await getDb()
     .insert(raffles)
@@ -80,7 +94,9 @@ export async function createRaffle(input: CreateRaffleInput) {
       size: data.size,
       drawDate: data.drawDate,
       extraction: data.extraction,
-      pix,
+      pix: pixDetails.pix,
+      pixName: pixDetails.pixName,
+      pixBank: pixDetails.pixBank,
       note: data.note,
       showAnimal: data.showAnimal,
       messageTemplateId: template.id,
@@ -148,6 +164,8 @@ export async function updateRaffle(input: RaffleInput) {
       drawDate: data.drawDate,
       extraction: data.extraction,
       pix: data.pix,
+      pixName: data.pixName,
+      pixBank: data.pixBank,
       note: data.note,
       showAnimal: data.showAnimal,
       ...(current[0].size !== data.size ? { drawResult: "", winningNumber: null, winnerCustomerId: null, winnerName: "", resultPublishedAt: null } : {}),
@@ -200,9 +218,18 @@ export async function deleteRaffle(id: string) {
   const [remaining] = await getDb().select({ id: raffles.id }).from(raffles).limit(1);
   let replacement = null;
   if (!remaining) {
+    const pixDetails = await resolvePixDetails({ pix: "", pixName: "", pixBank: "" });
     [replacement] = await getDb()
       .insert(raffles)
-      .values({ title: "Nova rifa", prize: "", price: "5.00", size: 25 })
+      .values({
+        title: "Nova rifa",
+        prize: "",
+        price: "5.00",
+        size: 25,
+        pix: pixDetails.pix,
+        pixName: pixDetails.pixName,
+        pixBank: pixDetails.pixBank,
+      })
       .returning();
   }
   revalidatePath("/");

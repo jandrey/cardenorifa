@@ -28,6 +28,8 @@ type Draft = {
   isDefault: boolean;
 };
 
+type PixDraft = { pix: string; pixName: string; pixBank: string };
+
 const emptyDraft = (): Draft => ({
   name: "",
   complete: DEFAULT_MESSAGE_TEMPLATES.complete,
@@ -37,16 +39,24 @@ const emptyDraft = (): Draft => ({
   isDefault: false,
 });
 
+const emptyPix: PixDraft = { pix: "", pixName: "", pixBank: "" };
+
+const KIND_KEYS = Object.keys(MESSAGE_KIND_LABELS) as MessageKind[];
+
+function kindField(kind: MessageKind): keyof Pick<Draft, "complete" | "available" | "charge" | "result"> {
+  return kind;
+}
+
 export function TemplatesManager({
   initialTemplates,
-  initialDefaultPix = "",
+  initialDefaultPix,
 }: {
   initialTemplates: MessageTemplate[];
-  initialDefaultPix?: string;
+  initialDefaultPix?: PixDraft;
 }) {
   const [templates, setTemplates] = useState(initialTemplates);
-  const [defaultPix, setDefaultPix] = useState(initialDefaultPix);
-  const [pixDraft, setPixDraft] = useState(initialDefaultPix);
+  const [defaultPix, setDefaultPix] = useState<PixDraft>(initialDefaultPix ?? emptyPix);
+  const [pixDraft, setPixDraft] = useState<PixDraft>(initialDefaultPix ?? emptyPix);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [kind, setKind] = useState<MessageKind>("complete");
   const [toast, setToast] = useState<ToastState>(null);
@@ -58,12 +68,22 @@ export function TemplatesManager({
     window.setTimeout(() => setToast(null), 2800);
   };
 
+  const placeholders = useMemo(
+    () => TEMPLATE_PLACEHOLDERS.filter((item) => !item.kinds || item.kinds.includes(kind)),
+    [kind],
+  );
+
   const savePix = (applyToAllRaffles = false) => {
     startTransition(async () => {
       try {
-        const result = await saveDefaultPix({ pix: pixDraft, applyToAllRaffles });
-        setDefaultPix(result.settings?.defaultPix ?? pixDraft.trim());
-        setPixDraft(result.settings?.defaultPix ?? pixDraft.trim());
+        const result = await saveDefaultPix({ ...pixDraft, applyToAllRaffles });
+        const next: PixDraft = {
+          pix: result.settings?.defaultPix ?? pixDraft.pix.trim(),
+          pixName: result.settings?.defaultPixName ?? pixDraft.pixName.trim(),
+          pixBank: result.settings?.defaultPixBank ?? pixDraft.pixBank.trim(),
+        };
+        setDefaultPix(next);
+        setPixDraft(next);
         if (applyToAllRaffles) {
           notify(
             result.appliedCount
@@ -71,7 +91,7 @@ export function TemplatesManager({
               : "Pix padrão salvo. Nenhuma rifa para atualizar.",
           );
         } else {
-          notify("Chave Pix padrão salva. Novas rifas já nascem com ela.");
+          notify("Pix padrão salvo. Novas rifas já nascem com esses dados.");
         }
       } catch (error) {
         notify(error instanceof Error ? error.message : "Não foi possível salvar o Pix.", "error");
@@ -82,17 +102,27 @@ export function TemplatesManager({
   const applyPixToAll = () => {
     setConfirmation({
       title: "Aplicar Pix em todas as rifas?",
-      description: defaultPix
-        ? `A chave “${defaultPix}” será copiada para todas as rifas já criadas, substituindo a chave atual de cada uma.`
+      description: defaultPix.pix
+        ? "Chave, nome e banco padrão serão copiados para todas as rifas já criadas."
         : "Salve uma chave Pix padrão antes de aplicar.",
       confirmLabel: "Aplicar em todas",
       tone: "danger",
       onConfirm: () =>
         startTransition(async () => {
           try {
-            if (pixDraft.trim() !== defaultPix.trim()) {
-              await saveDefaultPix({ pix: pixDraft });
-              setDefaultPix(pixDraft.trim());
+            const dirty =
+              pixDraft.pix.trim() !== defaultPix.pix.trim() ||
+              pixDraft.pixName.trim() !== defaultPix.pixName.trim() ||
+              pixDraft.pixBank.trim() !== defaultPix.pixBank.trim();
+            if (dirty) {
+              const saved = await saveDefaultPix(pixDraft);
+              const next: PixDraft = {
+                pix: saved.settings?.defaultPix ?? pixDraft.pix.trim(),
+                pixName: saved.settings?.defaultPixName ?? pixDraft.pixName.trim(),
+                pixBank: saved.settings?.defaultPixBank ?? pixDraft.pixBank.trim(),
+              };
+              setDefaultPix(next);
+              setPixDraft(next);
             }
             const result = await applyDefaultPixToAllRaffles();
             notify(
@@ -106,12 +136,6 @@ export function TemplatesManager({
         }),
     });
   };
-
-  const kindKey = kind === "complete" ? "complete" : kind === "available" ? "available" : kind === "charge" ? "charge" : "result";
-  const placeholders = useMemo(
-    () => TEMPLATE_PLACEHOLDERS.filter((item) => !item.kinds || item.kinds.includes(kind)),
-    [kind],
-  );
 
   const openCreate = () => {
     setDraft({ ...emptyDraft(), isDefault: templates.length === 0 });
@@ -129,6 +153,16 @@ export function TemplatesManager({
       isDefault: template.isDefault,
     });
     setKind("complete");
+  };
+
+  const insertPlaceholder = (token: string) => {
+    setDraft((current) => {
+      if (!current) return current;
+      const key = kindField(kind);
+      const value = current[key];
+      const spacer = !value || value.endsWith("\n") || value.endsWith(" ") ? "" : " ";
+      return { ...current, [key]: `${value}${spacer}${token}` };
+    });
   };
 
   const save = () => {
@@ -210,151 +244,193 @@ export function TemplatesManager({
   };
 
   return (
-    <main className="page-shell">
+    <main className="page-shell templates-page">
       <header className="page-hero">
         <div className="page-hero-copy">
           <span>Padrões</span>
           <h1>Templates</h1>
-          <p>Mensagens e chave Pix padrão para não repetir em cada rifa.</p>
+          <p>Pix e mensagens reutilizáveis para todas as rifas.</p>
         </div>
         <button className="page-hero-action" type="button" onClick={openCreate} disabled={pending}>
           <Plus /> Novo template
         </button>
       </header>
 
-      <section className="default-pix-card">
-        <div className="default-pix-card-head">
-          <Wallet aria-hidden />
-          <div>
-            <span>Conta</span>
-            <h2>Chave Pix padrão</h2>
-            <p>Usada automaticamente ao criar rifas. Também pode aplicar nas que já existem.</p>
+      <section className="defaults-stack">
+        <article className="defaults-card">
+          <div className="defaults-card-head">
+            <Wallet aria-hidden />
+            <div>
+              <span>Conta</span>
+              <h2>Pix padrão</h2>
+            </div>
           </div>
-        </div>
-        <label className="field">
-          <span>Chave Pix</span>
-          <input
-            value={pixDraft}
-            onChange={(event) => setPixDraft(event.target.value)}
-            placeholder="CPF, e-mail, telefone ou chave aleatória"
-            maxLength={180}
-          />
-        </label>
-        <div className="default-pix-actions">
-          <button type="button" className="primary-button" onClick={() => savePix(false)} disabled={pending}>
-            <Check /> Salvar padrão
-          </button>
-          <button type="button" className="secondary-button" onClick={applyPixToAll} disabled={pending || !pixDraft.trim()}>
-            Aplicar em todas as rifas
-          </button>
-        </div>
+          <p className="defaults-card-copy">Preenche novas rifas e aparece no bloco de Pix das mensagens.</p>
+          <div className="defaults-pix-grid">
+            <label className="field full">
+              <span>Chave</span>
+              <input
+                value={pixDraft.pix}
+                onChange={(event) => setPixDraft((current) => ({ ...current, pix: event.target.value }))}
+                placeholder="CPF, e-mail, telefone ou chave aleatória"
+                maxLength={180}
+              />
+            </label>
+            <label className="field">
+              <span>Nome</span>
+              <input
+                value={pixDraft.pixName}
+                onChange={(event) => setPixDraft((current) => ({ ...current, pixName: event.target.value }))}
+                placeholder="Opcional"
+                maxLength={120}
+              />
+            </label>
+            <label className="field">
+              <span>Banco</span>
+              <input
+                value={pixDraft.pixBank}
+                onChange={(event) => setPixDraft((current) => ({ ...current, pixBank: event.target.value }))}
+                placeholder="Opcional"
+                maxLength={120}
+              />
+            </label>
+          </div>
+          <div className="defaults-card-actions">
+            <button type="button" className="primary-button" onClick={() => savePix(false)} disabled={pending}>
+              <Check /> Salvar Pix
+            </button>
+            <button type="button" className="secondary-button" onClick={applyPixToAll} disabled={pending || !pixDraft.pix.trim()}>
+              Aplicar em todas
+            </button>
+          </div>
+        </article>
+
+        <section className="templates-section">
+          <div className="templates-section-head">
+            <div>
+              <span>Mensagens</span>
+              <h2>Biblioteca</h2>
+            </div>
+            <small>{templates.length} template{templates.length === 1 ? "" : "s"}</small>
+          </div>
+
+          <div className="templates-list" aria-live="polite">
+            {templates.map((template) => (
+              <article key={template.id} className={template.isDefault ? "template-card default" : "template-card"}>
+                <button type="button" className="template-card-main" onClick={() => openEdit(template)}>
+                  <span>
+                    <b>{template.name}</b>
+                    <small>{template.isDefault ? "Usado nas novas rifas" : "Toque para editar"}</small>
+                  </span>
+                  {template.isDefault && <em>Padrão</em>}
+                </button>
+                <div className="template-card-actions">
+                  {!template.isDefault && (
+                    <button type="button" onClick={() => makeDefault(template)} disabled={pending}>
+                      <Star /> Padrão
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => remove(template)}
+                    disabled={pending}
+                    aria-label={`Apagar ${template.name}`}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              </article>
+            ))}
+            {!templates.length && (
+              <div className="templates-empty">
+                <h2>Nenhum template ainda</h2>
+                <p>Crie o primeiro para usar como padrão nas próximas rifas.</p>
+              </div>
+            )}
+          </div>
+        </section>
       </section>
 
-      <section className="templates-layout">
-        <div className="templates-list" aria-live="polite">
-          {templates.map((template) => (
-            <article key={template.id} className={template.isDefault ? "template-card default" : "template-card"}>
-              <button type="button" className="template-card-main" onClick={() => openEdit(template)}>
-                <span>
-                  <b>{template.name}</b>
-                  <small>{template.isDefault ? "Padrão das novas rifas" : "Disponível para reutilizar"}</small>
-                </span>
-                {template.isDefault && <em>Padrão</em>}
-              </button>
-              <div className="template-card-actions">
-                {!template.isDefault && (
-                  <button type="button" onClick={() => makeDefault(template)} disabled={pending}>
-                    <Star /> Tornar padrão
-                  </button>
-                )}
-                <button type="button" className="danger" onClick={() => remove(template)} disabled={pending} aria-label={`Apagar ${template.name}`}>
-                  <Trash2 />
-                </button>
-              </div>
-            </article>
-          ))}
-          {!templates.length && (
-            <div className="templates-empty">
-              <h2>Nenhum template ainda</h2>
-              <p>Crie o primeiro para usar como padrão nas próximas rifas.</p>
-            </div>
-          )}
-        </div>
+      {draft && <button type="button" className="scrim" aria-label="Fechar editor" onClick={() => setDraft(null)} />}
 
+      <aside className={`sheet ${draft ? "open" : ""}`} aria-hidden={!draft}>
         {draft && (
-          <aside className="template-editor-panel">
-            <div className="template-editor-panel-head">
+          <div className="sheet-inner template-sheet">
+            <div className="grab" />
+            <div className="sheet-title">
               <div>
                 <span>{draft.id ? "Editar" : "Novo"}</span>
-                <h2>{draft.id ? "Template central" : "Criar template"}</h2>
+                <h2>{draft.id ? draft.name || "Template" : "Criar template"}</h2>
+                <p>Monte o texto do WhatsApp com variáveis. Cada tipo de mensagem tem seu próprio texto.</p>
               </div>
               <button type="button" className="icon-button" onClick={() => setDraft(null)} aria-label="Fechar editor">
                 <X />
               </button>
             </div>
 
-            <label className="field">
-              <span>Nome</span>
-              <input
-                value={draft.name}
-                onChange={(event) => setDraft((current) => (current ? { ...current, name: event.target.value } : current))}
-                placeholder="Ex.: Divulgação semanal"
-                maxLength={120}
-              />
-            </label>
+            <div className="template-sheet-meta">
+              <label className="field">
+                <span>Nome do template</span>
+                <input
+                  value={draft.name}
+                  onChange={(event) => setDraft((current) => (current ? { ...current, name: event.target.value } : current))}
+                  placeholder="Ex.: Divulgação semanal"
+                  maxLength={120}
+                />
+              </label>
+              <label className="toggle template-sheet-toggle">
+                <input
+                  type="checkbox"
+                  checked={draft.isDefault}
+                  onChange={(event) => setDraft((current) => (current ? { ...current, isDefault: event.target.checked } : current))}
+                />
+                <i />
+                <span>
+                  <b>Usar como padrão</b>
+                  <small>Novas rifas já nascem com este template.</small>
+                </span>
+              </label>
+            </div>
 
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={draft.isDefault}
-                onChange={(event) => setDraft((current) => (current ? { ...current, isDefault: event.target.checked } : current))}
-              />
-              <i />
-              <span>
-                <b>Usar como padrão</b>
-                <small>Novas rifas já nascem com este template.</small>
-              </span>
-            </label>
-
-            <div className="format-chips">
-              {(Object.keys(MESSAGE_KIND_LABELS) as MessageKind[]).map((key) => (
-                <button key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)}>
+            <div className="template-kind-tabs" role="tablist" aria-label="Tipo de mensagem">
+              {KIND_KEYS.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={kind === key}
+                  className={kind === key ? "active" : undefined}
+                  onClick={() => setKind(key)}
+                >
                   {MESSAGE_KIND_LABELS[key]}
                 </button>
               ))}
             </div>
 
-            <div className="template-placeholder-list">
-              {placeholders.map((item) => (
-                <button
-                  key={item.token}
-                  type="button"
-                  title={item.label}
-                  onClick={() =>
-                    setDraft((current) =>
-                      current
-                        ? {
-                            ...current,
-                            [kindKey]: `${current[kindKey]}${current[kindKey].endsWith("\n") || !current[kindKey] ? "" : " "}${item.token}`,
-                          }
-                        : current,
-                    )
-                  }
-                >
-                  {item.token}
-                </button>
-              ))}
+            <div className="template-vars">
+              <span>Inserir variável</span>
+              <div className="template-vars-list">
+                {placeholders.map((item) => (
+                  <button key={item.token} type="button" title={item.token} onClick={() => insertPlaceholder(item.token)}>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <label className="template-editor">
+            <label className="template-composer">
               <span>Texto · {MESSAGE_KIND_LABELS[kind]}</span>
               <textarea
-                value={draft[kindKey]}
-                onChange={(event) => setDraft((current) => (current ? { ...current, [kindKey]: event.target.value } : current))}
+                value={draft[kindField(kind)]}
+                onChange={(event) =>
+                  setDraft((current) => (current ? { ...current, [kindField(kind)]: event.target.value } : current))
+                }
+                spellCheck={false}
               />
             </label>
 
-            <div className="template-actions">
+            <div className="template-sheet-actions">
               <button type="button" className="secondary-button" onClick={() => setDraft(null)} disabled={pending}>
                 Cancelar
               </button>
@@ -362,9 +438,9 @@ export function TemplatesManager({
                 <Check /> Salvar template
               </button>
             </div>
-          </aside>
+          </div>
         )}
-      </section>
+      </aside>
 
       <ConfirmDialog confirmation={confirmation} pending={pending} onClose={() => setConfirmation(null)} />
       <ActionToast toast={toast} />

@@ -7,7 +7,13 @@ import { getDb } from "@/db";
 import { appSettings, raffles } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 
-const pixSchema = z.string().trim().max(180);
+const pixDetailsSchema = z.object({
+  pix: z.string().trim().max(180),
+  pixName: z.string().trim().max(120).default(""),
+  pixBank: z.string().trim().max(120).default(""),
+});
+
+export type PixDetails = z.infer<typeof pixDetailsSchema>;
 
 export async function ensureAppSettings() {
   await requireAdmin();
@@ -17,24 +23,37 @@ export async function ensureAppSettings() {
 
   const [created] = await db
     .insert(appSettings)
-    .values({ id: 1, defaultPix: "" })
+    .values({ id: 1, defaultPix: "", defaultPixName: "", defaultPixBank: "" })
     .onConflictDoNothing()
     .returning();
   if (created) return created;
 
   const [fallback] = await db.select().from(appSettings).where(eq(appSettings.id, 1)).limit(1);
-  return fallback ?? { id: 1, defaultPix: "", updatedAt: new Date() };
+  return (
+    fallback ?? {
+      id: 1,
+      defaultPix: "",
+      defaultPixName: "",
+      defaultPixBank: "",
+      updatedAt: new Date(),
+    }
+  );
 }
 
-export async function saveDefaultPix(input: { pix: string; applyToAllRaffles?: boolean }) {
+export async function saveDefaultPix(input: PixDetails & { applyToAllRaffles?: boolean }) {
   await requireAdmin();
-  const pix = pixSchema.parse(input.pix ?? "");
+  const data = pixDetailsSchema.parse(input);
   const db = getDb();
   await ensureAppSettings();
 
   const [updated] = await db
     .update(appSettings)
-    .set({ defaultPix: pix, updatedAt: new Date() })
+    .set({
+      defaultPix: data.pix,
+      defaultPixName: data.pixName,
+      defaultPixBank: data.pixBank,
+      updatedAt: new Date(),
+    })
     .where(eq(appSettings.id, 1))
     .returning();
 
@@ -42,7 +61,12 @@ export async function saveDefaultPix(input: { pix: string; applyToAllRaffles?: b
   if (input.applyToAllRaffles) {
     const result = await db
       .update(raffles)
-      .set({ pix, updatedAt: new Date() })
+      .set({
+        pix: data.pix,
+        pixName: data.pixName,
+        pixBank: data.pixBank,
+        updatedAt: new Date(),
+      })
       .returning({ id: raffles.id });
     appliedCount = result.length;
   }
@@ -56,16 +80,25 @@ export async function saveDefaultPix(input: { pix: string; applyToAllRaffles?: b
 export async function applyDefaultPixToAllRaffles() {
   await requireAdmin();
   const settings = await ensureAppSettings();
-  const pix = settings.defaultPix;
-  if (!pix) throw new Error("Salve uma chave Pix padrão antes de aplicar nas rifas.");
+  if (!settings.defaultPix) throw new Error("Salve uma chave Pix padrão antes de aplicar nas rifas.");
 
   const result = await getDb()
     .update(raffles)
-    .set({ pix, updatedAt: new Date() })
+    .set({
+      pix: settings.defaultPix,
+      pixName: settings.defaultPixName,
+      pixBank: settings.defaultPixBank,
+      updatedAt: new Date(),
+    })
     .returning({ id: raffles.id });
 
   revalidatePath("/");
   revalidatePath("/rifas");
   revalidatePath("/templates");
-  return { appliedCount: result.length, pix };
+  return {
+    appliedCount: result.length,
+    pix: settings.defaultPix,
+    pixName: settings.defaultPixName,
+    pixBank: settings.defaultPixBank,
+  };
 }

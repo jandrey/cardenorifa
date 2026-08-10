@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { createRaffle, deleteRaffle, type CreateRaffleInput } from "@/app/actions";
-import { CreateRaffleForm, type TemplateOption } from "@/app/components/create-raffle-form";
+import { CreateRaffleForm, type DefaultPixOption, type TemplateOption } from "@/app/components/create-raffle-form";
 import { ListPagination, PAGE_SIZE, paginateItems } from "@/app/components/list-pagination";
 import { ActionToast, ConfirmDialog, setFlashToast, type ConfirmOptions, type ToastState } from "@/app/ui-feedback";
 
@@ -45,11 +45,11 @@ function normalize(value: string) {
 export function RafflesList({
   initialItems,
   templates = [],
-  defaultPix = "",
+  defaultPix,
 }: {
   initialItems: RaffleListItem[];
   templates?: TemplateOption[];
-  defaultPix?: string;
+  defaultPix?: DefaultPixOption;
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);

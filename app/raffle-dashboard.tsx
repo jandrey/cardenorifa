@@ -24,7 +24,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useId, useMemo, useState, useTransition } from "react";
 import type { Customer, Raffle, Ticket } from "@/db/schema";
-import { CreateRaffleForm, type TemplateOption } from "@/app/components/create-raffle-form";
+import { CreateRaffleForm, type DefaultPixOption, type TemplateOption } from "@/app/components/create-raffle-form";
 import { saveDefaultPix } from "@/app/settings-actions";
 import { applyMessageTemplateToRaffle } from "@/app/template-actions";
 import {
@@ -133,15 +133,16 @@ export function RaffleDashboard({
   tickets: initialTickets,
   customers: initialCustomers,
   templates = [],
-  defaultPix = "",
+  defaultPix,
 }: {
   raffles: Raffle[];
   raffle: Raffle;
   tickets: Ticket[];
   customers: Customer[];
   templates?: TemplateOption[];
-  defaultPix?: string;
+  defaultPix?: DefaultPixOption;
 }) {
+  const pixDefaults: DefaultPixOption = defaultPix ?? { pix: "", pixName: "", pixBank: "" };
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [raffles, setRaffles] = useState(initialRaffles);
@@ -360,6 +361,8 @@ export function RaffleDashboard({
       drawDate: raffle.drawDate,
       extraction: raffle.extraction,
       pix: raffle.pix,
+      pixName: raffle.pixName,
+      pixBank: raffle.pixBank,
       note: raffle.note,
       numberList,
       availableList: free.map((number) => ticketLabel(raffle.size, number)).join(", "),
@@ -696,7 +699,7 @@ export function RaffleDashboard({
         key={raffle.id}
         open={sheet === "settings"}
         raffle={raffle}
-        defaultPix={defaultPix}
+        defaultPix={pixDefaults}
         pending={pending}
         onClose={() => setSheet(null)}
         requestConfirm={requestConfirm}
@@ -704,7 +707,13 @@ export function RaffleDashboard({
           run(
             async () => {
               const updated = await updateRaffle(data);
-              if (options?.saveAsDefaultPix) await saveDefaultPix({ pix: data.pix });
+              if (options?.saveAsDefaultPix) {
+                await saveDefaultPix({
+                  pix: data.pix,
+                  pixName: data.pixName,
+                  pixBank: data.pixBank,
+                });
+              }
               return updated;
             },
             options?.saveAsDefaultPix ? "Configurações salvas e Pix definido como padrão." : "Configurações salvas.",
@@ -769,7 +778,7 @@ export function RaffleDashboard({
             </div>
             <button className="icon-button" onClick={() => setSheet(null)} aria-label="Fechar criação" type="button"><X /></button>
           </div>
-          <CreateRaffleForm pending={pending} templates={templates} defaultPix={defaultPix} onSubmit={createNewRaffle} />
+          <CreateRaffleForm pending={pending} templates={templates} defaultPix={pixDefaults} onSubmit={createNewRaffle} />
         </div>
       </aside>
 
@@ -952,7 +961,7 @@ function CustomerSheet({ open, customers, pending, onClose, onViewAll, run, requ
 function SettingsSheet({
   open,
   raffle,
-  defaultPix = "",
+  defaultPix,
   pending,
   onClose,
   requestConfirm,
@@ -961,16 +970,21 @@ function SettingsSheet({
 }: {
   open: boolean;
   raffle: Raffle;
-  defaultPix?: string;
+  defaultPix?: DefaultPixOption;
   pending: boolean;
   onClose: () => void;
   requestConfirm: RequestConfirm;
   onSave: (data: Parameters<typeof updateRaffle>[0], options?: { saveAsDefaultPix?: boolean }) => void;
   onDelete: () => void;
 }) {
+  const pixDefaults = defaultPix ?? { pix: "", pixName: "", pixBank: "" };
   const [size, setSize] = useState(raffle.size);
-  const [pix, setPix] = useState(raffle.pix || defaultPix);
+  const [pix, setPix] = useState(raffle.pix || pixDefaults.pix);
+  const [pixName, setPixName] = useState(raffle.pixName || pixDefaults.pixName);
+  const [pixBank, setPixBank] = useState(raffle.pixBank || pixDefaults.pixBank);
   const [saveAsDefaultPix, setSaveAsDefaultPix] = useState(false);
+  const usingDefaults =
+    pix === pixDefaults.pix && pixName === pixDefaults.pixName && pixBank === pixDefaults.pixBank;
 
   return (
     <aside className={`sheet ${open ? "open" : ""}`} aria-hidden={!open}>
@@ -988,6 +1002,8 @@ function SettingsSheet({
             drawDate: String(form.get("drawDate")),
             extraction: String(form.get("extraction")),
             pix: String(form.get("pix")),
+            pixName: String(form.get("pixName")),
+            pixBank: String(form.get("pixBank")),
             note: String(form.get("note")),
             showAnimal: form.get("showAnimal") === "on",
           };
@@ -1056,17 +1072,29 @@ function SettingsSheet({
           <label className="field full">
             <span>Chave Pix</span>
             <input name="pix" value={pix} onChange={(event) => setPix(event.target.value)} maxLength={180} />
-            {defaultPix ? (
-              <button
-                type="button"
-                className="field-inline-action"
-                onClick={() => setPix(defaultPix)}
-                disabled={!defaultPix || pix === defaultPix}
-              >
-                Usar Pix padrão da conta
-              </button>
-            ) : null}
           </label>
+          <label className="field">
+            <span>Nome no Pix</span>
+            <input name="pixName" value={pixName} onChange={(event) => setPixName(event.target.value)} maxLength={120} placeholder="Opcional" />
+          </label>
+          <label className="field">
+            <span>Banco</span>
+            <input name="pixBank" value={pixBank} onChange={(event) => setPixBank(event.target.value)} maxLength={120} placeholder="Opcional" />
+          </label>
+          {pixDefaults.pix ? (
+            <button
+              type="button"
+              className="field-inline-action full"
+              onClick={() => {
+                setPix(pixDefaults.pix);
+                setPixName(pixDefaults.pixName);
+                setPixBank(pixDefaults.pixBank);
+              }}
+              disabled={usingDefaults}
+            >
+              Usar Pix padrão da conta
+            </button>
+          ) : null}
           <label className="field full">
             <span>Recado</span>
             <textarea name="note" defaultValue={raffle.note} rows={3} maxLength={2000} placeholder="Uma observação para os participantes" />
@@ -1100,7 +1128,7 @@ function SettingsSheet({
           <i />
           <span>
             <b>Salvar como Pix padrão</b>
-            <small>Novas rifas já nascem com esta chave.</small>
+            <small>Novas rifas já nascem com chave, nome e banco.</small>
           </span>
         </label>
         <button className="primary-button" type="submit" disabled={pending}>
