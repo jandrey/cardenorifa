@@ -576,7 +576,7 @@ h1, h2 {
 .ticket-grid { display: grid; gap: 8px; }
 .ticket-grid.size-25 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ticket-grid.size-100 { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-.ticket { position: relative; min-height: 68px; overflow: hidden; padding: 9px 8px 8px 18px; border: 1px solid var(--line); border-radius: 7px; text-align: left; background: var(--ink-2); transition: transform .12s, border-color .12s; }
+.ticket { position: relative; min-height: 68px; overflow: hidden; padding: 9px 8px 8px 18px; border: 1px solid var(--line); border-radius: 7px; text-align: left; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: var(--ink-2); transition: transform .12s, border-color .12s; }
 .ticket:hover { transform: translateY(-1px); border-color: rgba(244, 238, 223, .3); }
 .ticket .perforation { position: absolute; top: 6px; bottom: 6px; left: 7px; width: 2px; opacity: .45; background-image: radial-gradient(circle, var(--muted) 0 1px, transparent 1.2px); background-size: 2px 7px; }
 .ticket strong { display: block; font-family: var(--font-mono), monospace; font-size: 20px; line-height: 1; }
@@ -589,8 +589,8 @@ h1, h2 {
 .ticket.paid em { color: var(--paper); }
 .paid-stamp { position: absolute; top: 10px; right: -11px; padding: 1px 13px; border: 1.5px solid var(--rose); border-radius: 2px; color: var(--rose); font-size: 8px; font-style: normal; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; transform: rotate(-32deg); }
 .ticket.selected { outline: 2px solid var(--jade); outline-offset: -2px; background: rgba(101, 201, 156, .15); }
-.checkmark { position: absolute; top: 4px; right: 4px; display: grid; width: 18px; height: 18px; place-items: center; border-radius: 50%; color: var(--ink); background: var(--jade); }
-.checkmark svg { width: 11px; }
+.checkmark { position: absolute; top: 4px; right: 4px; display: grid; width: 20px; height: 20px; place-items: center; border: 1px solid rgba(5, 25, 19, .25); border-radius: 50%; color: var(--ink); background: var(--jade); box-shadow: 0 2px 6px rgba(3, 13, 10, .3); font-family: Arial, sans-serif; font-size: 13px; font-style: normal; font-weight: 900; line-height: 1; }
+.long-press-hint { display: none; margin: -2px 0 12px; color: var(--muted); font-size: 11px; }
 
 .message-view { max-width: 980px; }
 .message-card { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--ink-2); }
@@ -1475,6 +1475,7 @@ h1, h2 {
   .quick-sale { padding: 13px; }
   .quick-fields { grid-template-columns: 1fr; }
   .quick-fields > button { min-height: 44px; }
+  .long-press-hint { display: block; }
   .buyer-picker-row { align-items: stretch; }
   .new-customer-button { min-width: 72px; }
   .ticket-grid.size-25 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
@@ -1503,9 +1504,11 @@ h1, h2 {
     max-height: min(72dvh, 360px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    bottom: calc(var(--bottom-nav-height) + 18px + env(safe-area-inset-bottom));
+    bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
   }
-  .batch-spacer { height: calc(250px + var(--bottom-nav-height) + env(safe-area-inset-bottom)); }
+  body:has(.batch-bar) .app-bottom-nav { display: none; }
+  .batch-spacer { height: calc(250px + env(safe-area-inset-bottom)); }
   .list-filter-grid { grid-template-columns: 1fr; }
   .list-pagination {
     align-items: stretch;
