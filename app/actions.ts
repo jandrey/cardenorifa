@@ -284,6 +284,44 @@ export async function saveTickets(input: z.infer<typeof ticketInput>) {
   return saved;
 }
 
+const ticketNumbersInput = z.object({
+  raffleId: uuid,
+  numbers: z.array(z.number().int().min(0).max(99)).min(1).max(100),
+});
+
+export async function markTicketsPaid(input: z.infer<typeof ticketNumbersInput>) {
+  await requireAdmin();
+  const data = ticketNumbersInput.parse(input);
+  const [raffle] = await getDb()
+    .select({ size: raffles.size })
+    .from(raffles)
+    .where(eq(raffles.id, data.raffleId))
+    .limit(1);
+  if (!raffle) throw new Error("Rifa não encontrada.");
+
+  const uniqueNumbers = [...new Set(data.numbers)];
+  const valid = uniqueNumbers.every((number) =>
+    raffle.size === 25 ? number >= 1 && number <= 25 : number >= 0 && number <= 99,
+  );
+  if (!valid) throw new Error("Há números fora da cartela.");
+
+  return getDb()
+    .insert(tickets)
+    .values(
+      uniqueNumbers.map((number) => ({
+        raffleId: data.raffleId,
+        number,
+        buyerName: "Sem comprador",
+        status: "paid" as const,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [tickets.raffleId, tickets.number],
+      set: { status: "paid", updatedAt: new Date() },
+    })
+    .returning();
+}
+
 export async function releaseTickets(raffleId: string, numbers: number[]) {
   await requireAdmin();
   const id = uuid.parse(raffleId);

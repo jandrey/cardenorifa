@@ -41,6 +41,7 @@ import {
   createCustomer,
   deleteCustomer,
   deleteRaffle,
+  markTicketsPaid,
   releaseTickets,
   saveMessageTemplates,
   saveRaffleResult,
@@ -327,6 +328,14 @@ export function RaffleDashboard({
 
   const batch = (status: "reserved" | "paid") => {
     if (!selected.size) return notify("Selecione pelo menos um número.", "error");
+    if (status === "paid" && !batchBuyer.trim()) {
+      run(
+        () => markTicketsPaid({ raffleId: raffle.id, numbers: [...selected] }),
+        `${selected.size} número(s) marcado(s) como pago.`,
+        (saved) => { setTickets((current) => mergeTickets(current, saved)); leaveSelection(); },
+      );
+      return;
+    }
     if (!batchBuyer.trim()) return notify("Digite o nome do comprador.", "error");
     const conflicts = [...selected].filter((number) => {
       const current = ticketMap.get(number);
