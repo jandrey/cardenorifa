@@ -329,6 +329,25 @@ export function RaffleDashboard({
   const batch = (status: "reserved" | "paid") => {
     if (!selected.size) return notify("Selecione pelo menos um número.", "error");
     if (status === "paid") {
+      const free: number[] = [];
+      const alreadyPaid: number[] = [];
+      selected.forEach((number) => {
+        const ticket = ticketMap.get(number);
+        if (!ticket) free.push(number);
+        else if (ticket.status === "paid") alreadyPaid.push(number);
+      });
+      if (free.length || alreadyPaid.length) {
+        const details = [
+          free.length ? `Sem reserva: ${free.map((number) => ticketLabel(raffle.size, number)).join(", ")}.` : "",
+          alreadyPaid.length ? `Já pagos: ${alreadyPaid.map((number) => ticketLabel(raffle.size, number)).join(", ")}.` : "",
+        ].filter(Boolean).join(" ");
+        requestConfirm({
+          mode: "alert",
+          title: "Nenhum número foi alterado",
+          description: `Para marcar como pago, todos os números selecionados precisam estar reservados no nome de alguém. ${details}`,
+        });
+        return;
+      }
       run(
         () => markTicketsPaid({ raffleId: raffle.id, numbers: [...selected] }),
         `${selected.size} número(s) marcado(s) como pago.`,

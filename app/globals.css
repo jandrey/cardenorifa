@@ -1362,6 +1362,7 @@ h1, h2 {
 .confirm-dialog-card h2 { margin-top: 5px; font-size: 24px; line-height: 1.1; }
 .confirm-dialog-card p { margin-top: 9px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .confirm-dialog-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin-top: 23px; }
+.confirm-dialog-actions.alert { grid-template-columns: 1fr; }
 .confirm-dialog-actions button { min-height: 44px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; color: var(--paper); background: transparent; font-size: 10px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
 .confirm-dialog-actions button.warning { border-color: var(--gold); color: var(--ink); background: var(--gold); }
 .confirm-dialog-actions button.danger { border-color: var(--rose); color: #fff; background: #a72e43; }
