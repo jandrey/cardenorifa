@@ -328,7 +328,7 @@ export function RaffleDashboard({
 
   const batch = (status: "reserved" | "paid") => {
     if (!selected.size) return notify("Selecione pelo menos um número.", "error");
-    if (status === "paid" && !batchBuyer.trim()) {
+    if (status === "paid") {
       run(
         () => markTicketsPaid({ raffleId: raffle.id, numbers: [...selected] }),
         `${selected.size} número(s) marcado(s) como pago.`,
@@ -347,7 +347,7 @@ export function RaffleDashboard({
       (saved) => { setTickets((current) => mergeTickets(current, saved)); leaveSelection(); },
     );
     if (conflicts.length) {
-      requestConfirm({ title: "Trocar o comprador?", description: `${conflicts.length} número(s) selecionado(s) já pertencem a outra pessoa. Ao continuar, eles serão transferidos para ${batchBuyer.trim()}.`, confirmLabel: status === "paid" ? "Trocar e marcar pago" : "Trocar e reservar", tone: "warning", onConfirm: save });
+      requestConfirm({ title: "Trocar o comprador?", description: `${conflicts.length} número(s) selecionado(s) já pertencem a outra pessoa. Ao continuar, eles serão transferidos para ${batchBuyer.trim()}.`, confirmLabel: "Trocar e reservar", tone: "warning", onConfirm: save });
       return;
     }
     save();

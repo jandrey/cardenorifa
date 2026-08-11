@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -305,21 +305,42 @@ export async function markTicketsPaid(input: z.infer<typeof ticketNumbersInput>)
   );
   if (!valid) throw new Error("Há números fora da cartela.");
 
-  return getDb()
-    .insert(tickets)
-    .values(
-      uniqueNumbers.map((number) => ({
-        raffleId: data.raffleId,
-        number,
-        buyerName: "Sem comprador",
-        status: "paid" as const,
-      })),
-    )
-    .onConflictDoUpdate({
-      target: [tickets.raffleId, tickets.number],
-      set: { status: "paid", updatedAt: new Date() },
-    })
+  const selectedNumbers = sql.join(uniqueNumbers.map((number) => sql`${number}`), sql`, `);
+  const allAreReserved = sql`(
+    select count(*)::int
+    from "tickets" as "eligible_ticket"
+    where "eligible_ticket"."raffle_id" = ${data.raffleId}
+      and "eligible_ticket"."number" in (${selectedNumbers})
+      and "eligible_ticket"."status" = 'reserved'
+  ) = ${uniqueNumbers.length}`;
+
+  const saved = await getDb()
+    .update(tickets)
+    .set({ status: "paid", updatedAt: new Date() })
+    .where(and(
+      eq(tickets.raffleId, data.raffleId),
+      inArray(tickets.number, uniqueNumbers),
+      eq(tickets.status, "reserved"),
+      allAreReserved,
+    ))
     .returning();
+
+  if (saved.length !== uniqueNumbers.length) {
+    const current = await getDb()
+      .select({ number: tickets.number, status: tickets.status })
+      .from(tickets)
+      .where(and(eq(tickets.raffleId, data.raffleId), inArray(tickets.number, uniqueNumbers)));
+    const currentMap = new Map(current.map((ticket) => [ticket.number, ticket.status]));
+    const free = uniqueNumbers.filter((number) => !currentMap.has(number));
+    const paid = uniqueNumbers.filter((number) => currentMap.get(number) === "paid");
+    const details = [
+      free.length ? `livres: ${free.map((number) => String(number).padStart(2, "0")).join(", ")}` : "",
+      paid.length ? `já pagos: ${paid.map((number) => String(number).padStart(2, "0")).join(", ")}` : "",
+    ].filter(Boolean).join("; ");
+    throw new Error(`Somente números reservados podem ser marcados como pagos${details ? ` (${details})` : ""}.`);
+  }
+
+  return saved;
 }
 
 export async function releaseTickets(raffleId: string, numbers: number[]) {
