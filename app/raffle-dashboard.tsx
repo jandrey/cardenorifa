@@ -329,6 +329,39 @@ export function RaffleDashboard({
   const batch = (status: "reserved" | "paid") => {
     if (!selected.size) return notify("Selecione pelo menos um número.", "error");
     if (status === "paid") {
+      if (batchBuyer.trim()) {
+        const normalizedBuyer = batchBuyer.trim().toLocaleLowerCase("pt-BR");
+        const conflicts = [...selected].flatMap((number) => {
+          const ticket = ticketMap.get(number);
+          if (!ticket) return [];
+          const belongsToBuyer = batchCustomerId
+            ? ticket.customerId === batchCustomerId
+            : ticket.buyerName.toLocaleLowerCase("pt-BR") === normalizedBuyer;
+          return belongsToBuyer ? [] : [{ number, buyerName: ticket.buyerName }];
+        });
+        const savePaid = () => run(
+          () => saveTickets({ raffleId: raffle.id, numbers: [...selected], buyerName: batchBuyer, customerId: batchCustomerId || null, status: "paid" }),
+          `${selected.size} número(s) marcado(s) como pago para ${batchBuyer.trim()}.`,
+          (saved) => { setTickets((current) => mergeTickets(current, saved)); leaveSelection(); },
+        );
+        if (conflicts.length) {
+          const visibleConflicts = conflicts
+            .slice(0, 8)
+            .map((item) => `${ticketLabel(raffle.size, item.number)} (${item.buyerName})`)
+            .join(", ");
+          const remaining = conflicts.length > 8 ? ` e mais ${conflicts.length - 8}` : "";
+          requestConfirm({
+            title: "Números de outro comprador",
+            description: `${visibleConflicts}${remaining} já pertencem a outra pessoa. Ao continuar, eles serão transferidos para ${batchBuyer.trim()} e marcados como pagos.`,
+            confirmLabel: "Transferir e marcar pago",
+            tone: "warning",
+            onConfirm: savePaid,
+          });
+          return;
+        }
+        savePaid();
+        return;
+      }
       const free: number[] = [];
       const alreadyPaid: number[] = [];
       selected.forEach((number) => {
