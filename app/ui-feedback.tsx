@@ -5,13 +5,17 @@ import { useEffect, useId, useRef } from "react";
 
 export type ToastState = { message: string; tone?: "success" | "error" } | null;
 
-export type ConfirmOptions = {
+type DialogOptions = {
   title: string;
   description: string;
   confirmLabel?: string;
   tone?: "danger" | "warning";
-  onConfirm: () => void;
 };
+
+export type ConfirmOptions = DialogOptions & (
+  | { mode?: "confirm"; onConfirm: () => void }
+  | { mode: "alert"; onConfirm?: never }
+);
 
 export type RequestConfirm = (options: ConfirmOptions) => void;
 
@@ -36,6 +40,7 @@ export function ConfirmDialog({ confirmation, pending, onClose }: {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const isAlert = confirmation?.mode === "alert";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -60,16 +65,22 @@ export function ConfirmDialog({ confirmation, pending, onClose }: {
       <div className="confirm-dialog-card">
         <div className={`confirm-dialog-icon ${confirmation?.tone ?? "warning"}`}><CircleAlert /></div>
         <button className="confirm-dialog-close" aria-label="Fechar confirmação" onClick={onClose} disabled={pending}><X /></button>
-        <span>Confirmação necessária</span>
+        <span>{isAlert ? "Ação não realizada" : "Confirmação necessária"}</span>
         <h2 id={titleId}>{confirmation?.title}</h2>
         <p id={descriptionId}>{confirmation?.description}</p>
-        <div className="confirm-dialog-actions">
-          <button ref={cancelRef} onClick={onClose} disabled={pending}>Cancelar</button>
-          <button className={confirmation?.tone === "danger" ? "danger" : "warning"} disabled={pending} onClick={() => {
-            const action = confirmation?.onConfirm;
-            onClose();
-            action?.();
-          }}>{pending ? "Aguarde…" : confirmation?.confirmLabel ?? "Confirmar"}</button>
+        <div className={`confirm-dialog-actions ${isAlert ? "alert" : ""}`}>
+          {isAlert ? (
+            <button ref={cancelRef} className="warning" onClick={onClose}>Entendi</button>
+          ) : (
+            <>
+              <button ref={cancelRef} onClick={onClose} disabled={pending}>Cancelar</button>
+              <button className={confirmation?.tone === "danger" ? "danger" : "warning"} disabled={pending} onClick={() => {
+                const action = confirmation?.onConfirm;
+                onClose();
+                action?.();
+              }}>{pending ? "Aguarde…" : confirmation?.confirmLabel ?? "Confirmar"}</button>
+            </>
+          )}
         </div>
       </div>
     </dialog>
