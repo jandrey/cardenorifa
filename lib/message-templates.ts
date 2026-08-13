@@ -100,6 +100,34 @@ function cleanupMessage(value: string) {
     .replace(/^\n+|\n+$/g, "");
 }
 
+const KEYCAP_DIGITS: Record<string, string> = {
+  "0": "0️⃣",
+  "1": "1️⃣",
+  "2": "2️⃣",
+  "3": "3️⃣",
+  "4": "4️⃣",
+  "5": "5️⃣",
+  "6": "6️⃣",
+  "7": "7️⃣",
+  "8": "8️⃣",
+  "9": "9️⃣",
+};
+
+/** Formata 1 → 0️⃣1️⃣, 25 → 2️⃣5️⃣, 0 → 0️⃣0️⃣ */
+export function toEmojiDigits(number: number, digits = 2) {
+  return String(number)
+    .padStart(digits, "0")
+    .split("")
+    .map((digit) => KEYCAP_DIGITS[digit] ?? digit)
+    .join("");
+}
+
+/** Ordem da cartela: 25 → 1..25; 100 → 1..99, 0 (termina em 00). */
+export function raffleNumberSequence(size: 25 | 100 | number) {
+  if (size === 25) return Array.from({ length: 25 }, (_, index) => index + 1);
+  return [...Array.from({ length: 99 }, (_, index) => index + 1), 0];
+}
+
 export function renderMessageTemplate(template: string, variables: Record<string, string>) {
   const rendered = Object.entries(variables).reduce(
     (text, [key, value]) => text.replaceAll(`{{${key}}}`, value ?? ""),

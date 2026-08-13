@@ -32,8 +32,10 @@ import {
   MESSAGE_KIND_LABELS,
   TEMPLATE_PLACEHOLDERS,
   buildMessageVariables,
+  raffleNumberSequence,
   renderMessageTemplate,
   resolveTemplate,
+  toEmojiDigits,
   type MessageKind,
 } from "@/lib/message-templates";
 import {
@@ -178,10 +180,7 @@ export function RaffleDashboard({
   const suppressTicketClick = useRef<{ number: number; until: number } | null>(null);
 
   const ticketMap = useMemo(() => new Map(tickets.map((ticket) => [ticket.number, ticket])), [tickets]);
-  const numbers = useMemo(
-    () => Array.from({ length: raffle.size }, (_, index) => (raffle.size === 25 ? index + 1 : index)),
-    [raffle.size],
-  );
+  const numbers = useMemo(() => raffleNumberSequence(raffle.size), [raffle.size]);
   const paid = tickets.filter((ticket) => ticket.status === "paid").length;
   const reserved = tickets.length - paid;
   const available = raffle.size - tickets.length;
@@ -436,6 +435,10 @@ export function RaffleDashboard({
       const animal = animalFor(raffle.size, number);
       return `${ticketLabel(raffle.size, number)}${raffle.showAnimal ? ` ${animal.emoji}` : ""}`;
     };
+    const completeItem = (number: number) => {
+      const animal = animalFor(raffle.size, number);
+      return `${toEmojiDigits(number)}${raffle.showAnimal ? ` ${animal.emoji}` : ""}`;
+    };
 
     if (messageKind === "result" && !result) {
       return "Digite a milhar do 1º prêmio abaixo para gerar o resultado.";
@@ -452,7 +455,7 @@ export function RaffleDashboard({
     const numberList = numbers
       .map((number) => {
         const ticket = ticketMap.get(number);
-        return `${item(number)} — ${ticket ? `${ticket.buyerName} ${ticket.status === "paid" ? "✅" : "⏳"}` : ""}`;
+        return `${completeItem(number)} — ${ticket ? `${ticket.buyerName} ${ticket.status === "paid" ? "✅" : "⏳"}` : ""}`;
       })
       .join("\n");
 
